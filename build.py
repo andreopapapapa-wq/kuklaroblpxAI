@@ -84,6 +84,8 @@ for s,side in [(-1,'.R'),(1,'.L')]:
     segment('ThumbTip'+side,thumb,(0,0,-.192),.119,.084,-s*25)
     if s<0:decal(arm,'Impact',.64,.77,-.23,.003)
 if mobile:
+    exec(open("sport.py").read())
+    exec(open("equipment.py").read())
     white.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=(.53,.575,.66,1)
     white.node_tree.nodes.get('Principled BSDF').inputs['Roughness'].default_value=.52
     b.ops.export_scene.gltf(filepath=os.path.abspath('arena/Doll.glb'),export_apply=True)

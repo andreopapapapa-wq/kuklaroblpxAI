@@ -11,33 +11,35 @@ var hits = 0
 var count = Label.new()
 
 func _ready():
+	for piece in avatar.find_children("*","MeshInstance3D",true,false):
+		var finish = piece.mesh.surface_get_material(0)
+		if finish.resource_name=="Enamel":
+			finish.vertex_color_use_as_albedo = true
+			finish.cull_mode = BaseMaterial3D.CULL_BACK
 	var env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = Sky.new()
-	env.sky.sky_material = ProceduralSkyMaterial.new()
+	env.sky.sky_material = PanoramaSkyMaterial.new()
+	env.sky.sky_material.panorama = preload("res://sunrise.hdr")
+	env.sky_rotation.y = 1.65
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("dae7ff")
-	env.ambient_light_energy = .42
-	var sky = env.sky.sky_material
-	sky.sky_top_color = Color("3489cf")
-	sky.sky_horizon_color = Color("d1eaf2")
-	sky.ground_horizon_color = sky.sky_horizon_color
-	sky.ground_bottom_color = Color("95ac73")
-	sky.sky_curve = .24
+	env.ambient_light_color = Color("c2d7ff")
+	env.ambient_light_energy = .54
+	env.background_energy_multiplier = 2.2
 	env.fog_enabled = true
-	env.fog_density = .008
-	env.fog_light_color = Color("c2dfe5")
-	env.fog_sky_affect = .06
+	env.fog_density = .004
+	env.fog_light_color = Color("f5dab5")
+	env.fog_sky_affect = .03
 	camera.environment = env
 	camera.fov = 66
 	add_child(camera)
 	var sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-42,-53,0)
-	sun.light_energy = .46
-	sun.light_color = Color("fff1d9")
+	sun.rotation_degrees = Vector3(-27,-58,0)
+	sun.light_energy = .53
+	sun.light_color = Color("ffdda5")
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 35
+	sun.directional_shadow_max_distance = 26
 	add_child(sun)
 	preload("res://terrain.gd").build(self)
 	add_child(rig)
@@ -231,7 +233,7 @@ func setup_player():
 			mesh.hide()
 		elif mesh.name in ["Chest","Pelvis"]:
 			var fabric = StandardMaterial3D.new()
-			fabric.albedo_color = Color("147b83")
+			fabric.albedo_color = Color("26344c")
 			mesh.material_override = fabric
 	for side in ["L","R"]:
 		for n in 4:
@@ -254,7 +256,7 @@ func setup_player():
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.draw.connect(draw_controls)
 	hud.add_child(status)
-	status.position = Vector2(48,34)
+	status.position = Vector2(64,32)
 	status.add_theme_constant_override("outline_size",0)
 	status.add_theme_font_size_override("font_size",22)
 	hud.add_child(count)
@@ -264,33 +266,62 @@ func setup_player():
 
 func centers():
 	var s = hud.size
-	return [Vector2(156,s.y-156),s-Vector2(155,146),s-Vector2(79,288),
-		Vector2(s.x-90,54),Vector2(s.x-254,54),Vector2(s.x-418,54),Vector2(s.x-582,54)]
+	return [Vector2(138,s.y-139),s-Vector2(128,140),s-Vector2(79,285),
+		Vector2(s.x-64,55),Vector2(s.x-143,55),Vector2(s.x-222,55),Vector2(s.x-301,55)]
 
 func label_at(p,text,size):
 	hud.draw_string(ThemeDB.fallback_font,p+Vector2(-74,size*.34),text,HORIZONTAL_ALIGNMENT_CENTER,148,size,Color.WHITE)
 
 func draw_controls():
 	var c = centers()
-	var dark = Color("102135ce")
-
-	panel(Vector2(148,52),Vector2(250,61),dark,false)
-	hud.draw_rect(Rect2(47,70,200,4),Color("ffffff55"))
-	hud.draw_rect(Rect2(47,70,npc.blood*2,4),Color("ff675c"))
-	hud.draw_circle(c[0],97,Color("10213562"))
-	hud.draw_arc(c[0],93,0,TAU,64,Color("ffffff55"),2,true)
-	hud.draw_circle(c[0]+stick*61,35,Color("ffffffbf"),true,-1,true)
+	var dark = Color("101821d9")
+	var hot = Color("ff672a")
+	panel(Vector2(143,53),Vector2(238,61),dark,false)
+	hud.draw_circle(Vector2(45,46),6,Color("5af9cc") if npc.down<=0 and npc.state!="Мёртв" else hot)
+	for n in 20:
+		hud.draw_rect(Rect2(41+n*10,66,8,4),hot if n*5<npc.blood else Color("ffffff42"))
+	hud.draw_circle(c[0],87,Color("11192355"),true,-1,true)
+	hud.draw_arc(c[0],86,0,TAU,64,Color("ffffff77"),2,true)
+	for j in 4:
+		var v = Vector2.RIGHT.rotated(j*PI/2)
+		hud.draw_line(c[0]+v*67,c[0]+v*77,Color.WHITE,3)
+	hud.draw_circle(c[0]+stick*54,31,Color("ffffffe0"),true,-1,true)
 	for i in range(1,7):
-		var r = [0,80,54,0,0,0,0][i]
-		if r:
-			hud.draw_circle(c[i],r,Color("d84830e0") if i==1 else dark,true,-1,true)
-			hud.draw_arc(c[i],r-6,0,TAU,64,Color("ffffff66"),2,true)
-		else:
-			panel(c[i],Vector2(150,56),dark,false)
-		label_at(c[i],["",("ОГОНЬ" if mode in [3,4,7] else ("БИНТ" if mode==6 else "УДАР")),"Прыжок","Вид  "+("1" if first else "3"),"Заново","Время ×1" if Engine.time_scale==1 else "Время ×¼","Скан ВКЛ" if npc.scan.active else "Рентген"][i],21)
+		var p = c[i]
+		var r = [0,70,43,33,33,33,33][i]
+		var on = (i==6 and npc.scan.active) or (i==5 and Engine.time_scale<1)
+		hud.draw_circle(p,r,hot if i==1 or on else dark,true,-1,true)
+		hud.draw_arc(p,r-4,0,TAU,48,Color("ffffff42"),1.6,true)
+		match i:
+			1:
+				if mode in [3,4,7]:
+					hud.draw_arc(p,21,0,TAU,32,Color.WHITE,3,true)
+					hud.draw_circle(p,5,Color.WHITE)
+					for j in 4:
+						var d = Vector2.RIGHT.rotated(j*PI/2)
+						hud.draw_line(p+d*15,p+d*31,Color.WHITE,4,true)
+				else: draw_slot(p,mode)
+				if timer>0: hud.draw_arc(p,r+3,-PI/2,TAU*(1-timer/duration)-PI/2,48,Color.WHITE,4,true)
+			2:
+				hud.draw_polyline(PackedVector2Array([p+Vector2(-16,1),p+Vector2(0,-15),p+Vector2(16,1)]),Color.WHITE,4,true)
+				hud.draw_line(p+Vector2(0,-13),p+Vector2(0,16),Color.WHITE,4)
+			3:
+				hud.draw_rect(Rect2(p-Vector2(15,10),Vector2(30,21)),Color.WHITE,false,2)
+				hud.draw_circle(p,6,Color.WHITE,false,2,true)
+				hud.draw_line(p+Vector2(-7,-14),p+Vector2(7,-14),Color.WHITE,3)
+			4:
+				hud.draw_arc(p,12,-PI*.73,PI,32,Color.WHITE,3,true)
+				hud.draw_polyline(PackedVector2Array([p+Vector2(-9,-17),p+Vector2(-11,-6),p+Vector2(0,-6)]),Color.WHITE,3,true)
+			5: label_at(p,"¼" if Engine.time_scale<1 else "1×",21)
+			6:
+				for j in 4:
+					var v = Vector2.ONE.rotated(j*PI/2)
+					hud.draw_polyline(PackedVector2Array([p+v*Vector2(6,14),p+v*14,p+v*Vector2(14,6)]),Color.WHITE,2.5,true)
+				hud.draw_line(p-Vector2(17,0),p+Vector2(17,0),Color.WHITE,3)
+	panel(slot(4),Vector2(622,72),dark,false)
 	for i in TOOLS.size():
 		var p = slot(i)
-		panel(p,Vector2(74,70),Color("0c374a") if i==mode else dark,i==mode)
+		if i==mode: panel(p,Vector2(61,62),Color("354357"),true)
 		draw_slot(p,i)
 	var center = hud.size/2
 	var col = Color("ff5448") if confirmed>0 else Color.WHITE
@@ -306,11 +337,11 @@ func panel(p,s,color,selected):
 	style.set_corner_radius_all(12)
 	if selected:
 		style.set_border_width_all(3)
-		style.border_color = Color("34dec4")
+		style.border_color = Color("ff782e")
 	hud.draw_style_box(style,Rect2(p-s/2,s))
 
 func slot(i):
-	return Vector2(hud.size.x/2+(i-4)*82,hud.size.y-59)
+	return Vector2(hud.size.x/2+(i-4)*68,hud.size.y-52)
 
 func switch_view():
 	first = not first
@@ -327,13 +358,13 @@ func pointer(id,p,pressed):
 		if id == look_id: look_id = -1
 		return
 	for i in TOOLS.size():
-		if Rect2(slot(i)-Vector2(39,38),Vector2(78,76)).has_point(p):
+		if Rect2(slot(i)-Vector2(34,38),Vector2(68,76)).has_point(p):
 			if timer<=0: mode=i
 			return
 	var c = centers()
 	for i in 7:
 		var d = p-c[i]
-		if (i<3 and d.length() <= [122,85,58][i]) or (i>=3 and abs(d.x)<76 and abs(d.y)<30):
+		if (i<3 and d.length() <= [122,85,58][i]) or (i>=3 and d.length()<38):
 			match i:
 				0:
 					move_id = id
@@ -489,16 +520,20 @@ func adapt_resolution(dt):
 func _process(dt):
 	if OS.has_feature("android"): adapt_resolution(dt)
 	update_weapon()
+	flash_time = maxf(0,flash_time-dt)
 	kickback = move_toward(kickback,0,dt*.45)
 	camera.rotation = Vector3(pitch+kickback,yaw,0)
 	var eye = player.position+Vector3.UP*(4.62+avatar.position.y*.5)
 	if first:
 		camera.position = eye
 	else:
-		camera.position = player.position+Vector3.UP*3.1+camera.basis*Vector3(2.6,0,8.4)
+		camera.position = player.position+Vector3.UP*3.1+camera.basis*Vector3(3.1,.38,9.3)
 
+var busy = false
 var pending = false
 var previous_tool = -1
+var flash
+var flash_time = 0.0
 var boot
 
 func block(parent,pos,size,color):
@@ -517,18 +552,30 @@ func update_weapon():
 		previous_tool = mode
 		for child in weapon.get_children(): child.free()
 		if mode in [3,4]:
-			var gun = (preload("res://gear/blaster-repeater.glb") if mode==3 else preload("res://gear/blaster.glb")).instantiate()
+			var gun = (preload("res://gear/Driver.glb") if mode==3 else preload("res://gear/Pulse.glb")).instantiate()
 			weapon.add_child(gun)
-			gun.scale = Vector3.ONE*.41
-			gun.position = Vector3(0,-.27,0)
-			gun.rotation.y = PI
-			var finish = StandardMaterial3D.new()
-			finish.albedo_texture = preload("res://gear/Textures/colormap.png")
-			finish.albedo_color = Color("849ab6")
-			finish.roughness = .54
-			finish.metallic = .16
+			flash = MeshInstance3D.new()
+			flash.mesh = SphereMesh.new()
+			flash.mesh.radial_segments = 8
+			flash.mesh.rings = 4
+			flash.material_override = StandardMaterial3D.new()
+			flash.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			flash.material_override.albedo_color = Color("fff4a8")
+			flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			weapon.add_child(flash)
+			flash.position = Vector3(0,.038,-.74) if mode==3 else Vector3(0,0,-.52)
+			var glove = MeshInstance3D.new()
+			glove.mesh = parts.Palm_R.mesh
+			glove.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			weapon.add_child(glove)
+			glove.position = Vector3(.057,-.199,.186)
+			glove.rotation.x = PI/2
+			glove.scale = Vector3.ONE*.51
+			glove.name = "Grip"
 			for mesh in gun.find_children("*","MeshInstance3D",true,false):
-				mesh.material_override = finish
+				var finish = mesh.mesh.surface_get_material(0)
+				finish.vertex_color_use_as_albedo = true
+				finish.cull_mode = BaseMaterial3D.CULL_BACK
 				mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif mode==8:
 			Props.bat(weapon)
@@ -539,10 +586,14 @@ func update_weapon():
 			Props.band(weapon,.135,.015,.057,.057,"634d43")
 			for i in 2:
 				block(weapon,Vector3(0,0,.131),Vector3(.17,.05,.01),"ba2727").rotation.z=i*PI/2
+	if mode in [3,4]:
+		flash.visible = flash_time>0
+		flash.scale = Vector3(.17,.17,.24)*maxf(.01,flash_time/.063)
+		weapon.get_node("Grip").visible = first
 	var parent = camera if first else parts.Palm_R
 	if weapon.get_parent()!=parent: weapon.reparent(parent,false)
-	weapon.position = Vector3(.46+.012*cos(phase),-.272+.012*sin(phase),-1.10+kickback*2) if first else Vector3(0,-.13,.25)
-	weapon.rotation = Vector3(kickback*3,.26,-.04) if first else Vector3(0,PI,0)
+	weapon.position = Vector3(.47+.012*cos(phase),-.375+.012*sin(phase),-1.11+kickback*1.6) if first else Vector3(0,-.13,.25)
+	weapon.rotation = Vector3(.065+kickback*2,.246,-.05) if first else Vector3(0,PI,0)
 	if not first and mode in [3,4]:
 		weapon.global_basis = Basis.from_euler(Vector3(pitch+kickback,yaw,0))
 		weapon.global_position = parts.Palm_R.global_position+weapon.global_basis*Vector3(0,.1,-.28)
@@ -554,6 +605,7 @@ func update_weapon():
 func shoot():
 	audio.shot.pitch_scale = 1.35 if mode==3 else .85
 	audio.shot.play()
+	flash_time = .063
 	var axis = -camera.basis.z
 	var ray = PhysicsRayQueryParameters3D.create(camera.position,camera.position+axis*110,3)
 	var result = get_world_3d().direct_space_state.intersect_ray(ray)
@@ -579,6 +631,8 @@ func shoot():
 
 func update_bleeding(dt):
 	var old_confirmed = confirmed
+	var was_busy = busy
+	busy = timer>0
 	confirmed = maxf(0,confirmed-dt)
 	drop_time -= dt
 	if npc.bleed>0 and npc.state!="Мёртв" and drop_time<=0:
@@ -591,7 +645,7 @@ func update_bleeding(dt):
 		if drops.size()>64: drops.pop_front()
 		for n in drops.size(): trail.multimesh.set_instance_transform(n,drops[n])
 		trail.multimesh.visible_instance_count = drops.size()
-	if old_confirmed>0 or npc.bleed>0: hud.queue_redraw()
+	if old_confirmed>0 or npc.bleed>0 or timer>0 or was_busy: hud.queue_redraw()
 
 func draw_slot(p,i):
 	var ink = Color("eee9dd")
