@@ -29,3 +29,7 @@ python3 paint.py
 blender -b -P build.py
 python3 check.py
 ```
+
+## Графика Android
+
+Для повторного экспорта облегчённой куклы выполните из корня проекта `blender -b -P build.py -- --mobile`. Godot использует файл `arena/Doll.glb`. На Android при падении частоты кадров снижается разрешение 3D, интерфейс рисуется отдельно. Источники моделей Kenney и травы Poly Haven приведены в [описании лицензий](arena/gear/LICENSE.md).

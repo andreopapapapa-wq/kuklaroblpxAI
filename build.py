@@ -1,4 +1,5 @@
-import bpy as b, os
+import bpy as b, os, sys
+mobile = "--mobile" in sys.argv
 from math import *
 from mathutils import Vector
 b.ops.wm.read_factory_settings(use_empty=True)
@@ -32,6 +33,7 @@ def mesh(name,v,f,parent=None,m=white):
     return o
 def form(name,parent,pos,profiles,e=1):
     v=[];f=[];N=32 if name=='Head' else (10 if 'Finger' in name or 'Tip' in name else 20)
+    if mobile: N = {32:24,20:12,10:6}[N]
     def power(x):return copysign(abs(x)**e,x)
     for j,(z,w,h) in enumerate(profiles):
         for i in range(N):
@@ -81,6 +83,11 @@ for s,side in [(-1,'.R'),(1,'.L')]:
     thumb=segment('Thumb'+side,hand,(-s*.126,-.13,-.156),.192,.101,s*44)
     segment('ThumbTip'+side,thumb,(0,0,-.192),.119,.084,-s*25)
     if s<0:decal(arm,'Impact',.64,.77,-.23,.003)
+if mobile:
+    white.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=(.53,.575,.66,1)
+    white.node_tree.nodes.get('Principled BSDF').inputs['Roughness'].default_value=.52
+    b.ops.export_scene.gltf(filepath=os.path.abspath('arena/Doll.glb'),export_apply=True)
+    sys.exit(0)
 for clean in [False,True]:
     for o in sc.objects:o.select_set(not clean or o.name.split('.')[0] not in ['Bruises','Impact','Nosebleed'])
     b.ops.export_scene.gltf(filepath=os.path.abspath('Clean.glb' if clean else 'Doll.glb'),use_selection=True,export_apply=True)

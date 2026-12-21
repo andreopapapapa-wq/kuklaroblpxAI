@@ -17,17 +17,41 @@ func _ready():
 	env.sky.sky_material = ProceduralSkyMaterial.new()
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("dae7ff")
-	env.ambient_light_energy = 0.6
+	env.ambient_light_energy = .42
+	var sky = env.sky.sky_material
+	sky.sky_top_color = Color("3489cf")
+	sky.sky_horizon_color = Color("d1eaf2")
+	sky.ground_horizon_color = sky.sky_horizon_color
+	sky.ground_bottom_color = Color("95ac73")
+	sky.sky_curve = .24
+	env.fog_enabled = true
+	env.fog_density = .008
+	env.fog_light_color = Color("c2dfe5")
+	env.fog_sky_affect = .06
 	camera.environment = env
-	camera.fov = 61
+	camera.fov = 66
 	add_child(camera)
 	var sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48,-35,0)
+	sun.rotation_degrees = Vector3(-42,-53,0)
+	sun.light_energy = .46
+	sun.light_color = Color("fff1d9")
 	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 35
 	add_child(sun)
 	preload("res://terrain.gd").build(self)
 	add_child(rig)
+	trail.multimesh = MultiMesh.new()
+	trail.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	var stain = CylinderMesh.new()
+	stain.radial_segments = 12
+	stain.height = .01
+	trail.multimesh.mesh = stain
+	trail.multimesh.instance_count = 64
+	trail.material_override = StandardMaterial3D.new()
+	trail.material_override.albedo_color = Color("a00916")
+	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(trail)
 	setup_player()
 	switch_view()
 	reset()
@@ -64,6 +88,8 @@ func reset():
 	for key in ["Nosebleed","Bruises","Impact","Impact_001"]:
 		marks[key] = model.find_child(key,true,false)
 		marks[key].hide()
+	for side in ["L","R"]:
+		bake_hand(model.find_child("Palm_"+side,true,false))
 	assemble(model.get_node("Pelvis"),null)
 	model.free()
 	npc = preload("res://dummy.gd").new()
@@ -71,12 +97,13 @@ func reset():
 	npc.anchor = Vector3(-19,-.6,0)
 	for b in bodies.values(): b.position += npc.anchor
 	drops.clear()
+	trail.multimesh.visible_instance_count = 0
 	embedded.clear()
 	fire_id = -1
 	pending = false
 	pitch = -.15
 	hud.queue_redraw()
-	player.position = Vector3(-19,-.56,6.8)
+	player.position = Vector3(-19,-.56,8.35)
 	player.velocity = Vector3.ZERO
 	yaw = 0
 	avatar.rotation.y = PI
@@ -158,6 +185,8 @@ var hands = []
 var audio = {}
 var weapon = Node3D.new()
 var drops = []
+var trail = MultiMeshInstance3D.new()
+const Props = preload("res://props.gd")
 var fire_id = -1
 var drop_time = 0.0
 var confirmed = 0.0
@@ -209,6 +238,7 @@ func setup_player():
 			var curl = -1.15 if side=="L" else 1.15
 			parts["Finger"+str(n)+"_"+side].rotation.z = curl
 			parts["Tip"+str(n)+"_"+side].rotation.z = curl
+		bake_hand(parts["Palm_"+side])
 		var hand = parts["Forearm_"+side].duplicate()
 		camera.add_child(hand)
 		hand.rotation = Vector3(PI/2,0,0)
@@ -224,11 +254,11 @@ func setup_player():
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.draw.connect(draw_controls)
 	hud.add_child(status)
-	status.position = Vector2(30,65)
-	status.add_theme_constant_override("outline_size",5)
+	status.position = Vector2(48,34)
+	status.add_theme_constant_override("outline_size",0)
 	status.add_theme_font_size_override("font_size",22)
 	hud.add_child(count)
-	count.position = Vector2(30,26)
+	count.position = Vector2(30,94)
 	count.add_theme_font_size_override("font_size",24)
 	count.add_theme_constant_override("outline_size",6)
 
@@ -242,21 +272,25 @@ func label_at(p,text,size):
 
 func draw_controls():
 	var c = centers()
-	var dark = Color("102239d9")
-	var mint = Color("34dec4")
-	hud.draw_circle(c[0],100,dark)
+	var dark = Color("102135ce")
+
+	panel(Vector2(148,52),Vector2(250,61),dark,false)
+	hud.draw_rect(Rect2(47,70,200,4),Color("ffffff55"))
+	hud.draw_rect(Rect2(47,70,npc.blood*2,4),Color("ff675c"))
+	hud.draw_circle(c[0],97,Color("10213562"))
 	hud.draw_arc(c[0],93,0,TAU,64,Color("ffffff55"),2,true)
-	hud.draw_circle(c[0]+stick*61,35,mint)
+	hud.draw_circle(c[0]+stick*61,35,Color("ffffffbf"),true,-1,true)
 	for i in range(1,7):
 		var r = [0,80,54,0,0,0,0][i]
 		if r:
-			hud.draw_circle(c[i],r,Color("d65039") if i==1 else dark)
+			hud.draw_circle(c[i],r,Color("d84830e0") if i==1 else dark,true,-1,true)
+			hud.draw_arc(c[i],r-6,0,TAU,64,Color("ffffff66"),2,true)
 		else:
 			panel(c[i],Vector2(150,56),dark,false)
 		label_at(c[i],["",("ОГОНЬ" if mode in [3,4,7] else ("БИНТ" if mode==6 else "УДАР")),"Прыжок","Вид  "+("1" if first else "3"),"Заново","Время ×1" if Engine.time_scale==1 else "Время ×¼","Скан ВКЛ" if npc.scan.active else "Рентген"][i],21)
 	for i in TOOLS.size():
 		var p = slot(i)
-		panel(p,Vector2(78,75),dark,i==mode)
+		panel(p,Vector2(74,70),Color("0c374a") if i==mode else dark,i==mode)
 		draw_slot(p,i)
 	var center = hud.size/2
 	var col = Color("ff5448") if confirmed>0 else Color.WHITE
@@ -266,14 +300,10 @@ func draw_controls():
 		for d in [Vector2.UP,Vector2.DOWN,Vector2.RIGHT,Vector2.LEFT]:
 			hud.draw_line(center+d*9,center+d*15,color,width)
 	hud.draw_circle(center,2,col)
-	var origin = slot(0)-Vector2(39,51)
-	hud.draw_rect(Rect2(origin,Vector2(734,6)),dark)
-	hud.draw_rect(Rect2(origin,Vector2(7.34*npc.blood,6)),Color("e44343"))
-
 func panel(p,s,color,selected):
 	var style = StyleBoxFlat.new()
 	style.bg_color = color
-	style.set_corner_radius_all(15)
+	style.set_corner_radius_all(12)
 	if selected:
 		style.set_border_width_all(3)
 		style.border_color = Color("34dec4")
@@ -297,7 +327,7 @@ func pointer(id,p,pressed):
 		if id == look_id: look_id = -1
 		return
 	for i in TOOLS.size():
-		if Rect2(slot(i)-Vector2(39,38),Vector2(130,76)).has_point(p):
+		if Rect2(slot(i)-Vector2(39,38),Vector2(78,76)).has_point(p):
 			if timer<=0: mode=i
 			return
 	var c = centers()
@@ -385,7 +415,7 @@ func _physics_process(dt):
 		pending = false
 		shoot()
 	update_bleeding(dt)
-	status.text = npc.state + ("   •   Жёлтый — урон, красный — перелом" if npc.scan.active else "")
+	status.text = npc.state
 	var keys = Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	var axis = (stick+keys).limit_length()
 	var wish = Basis(Vector3.UP,yaw)*Vector3(axis.x,0,axis.y)
@@ -435,7 +465,29 @@ func _physics_process(dt):
 	boot.rotation.x = PI/2
 	parts.Chest.rotation.y = blend*[.35,-.44,0,0,0,.32,0,-.32,-.6][mode]
 
+var sample_time = 0.0
+var frame_count = 0
+var smooth_windows = 0
+
+func adapt_resolution(dt):
+	sample_time += dt/Engine.time_scale
+	frame_count += 1
+	if sample_time<2.0: return
+	var fps = frame_count/sample_time
+	var viewport = get_viewport()
+	var current = viewport.scaling_3d_scale
+	var ceiling = minf(1,1080.0/maxf(1,DisplayServer.window_get_size().y))
+	smooth_windows = smooth_windows+1 if fps>49 else 0
+	if fps<29 or current>ceiling:
+		viewport.scaling_3d_scale = maxf(.5, minf(ceiling,current-.1))
+	elif smooth_windows>=3 and current<ceiling:
+		viewport.scaling_3d_scale = minf(ceiling,current+.05)
+		smooth_windows = 0
+	frame_count = 0
+	sample_time = 0.0
+
 func _process(dt):
+	if OS.has_feature("android"): adapt_resolution(dt)
 	update_weapon()
 	kickback = move_toward(kickback,0,dt*.45)
 	camera.rotation = Vector3(pitch+kickback,yaw,0)
@@ -443,7 +495,7 @@ func _process(dt):
 	if first:
 		camera.position = eye
 	else:
-		camera.position = player.position+Vector3.UP*3.1+camera.basis*Vector3(1.75,0,8.4)
+		camera.position = player.position+Vector3.UP*3.1+camera.basis*Vector3(2.6,0,8.4)
 
 var pending = false
 var previous_tool = -1
@@ -455,6 +507,7 @@ func block(parent,pos,size,color):
 	node.mesh.size = size
 	node.material_override = StandardMaterial3D.new()
 	node.material_override.albedo_color = Color(color)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(node)
 	node.position = pos
 	return node
@@ -464,27 +517,35 @@ func update_weapon():
 		previous_tool = mode
 		for child in weapon.get_children(): child.free()
 		if mode in [3,4]:
-			block(weapon,Vector3.ZERO,Vector3(.19,.21,.65),"202738")
-			block(weapon,Vector3(0,-.2,.16),Vector3(.14,.37,.16),"111622")
-			block(weapon,Vector3(0,.12,-.22),Vector3(.034,.06,.045),"b1bbc0")
-			block(weapon,Vector3(0,0,-.38),Vector3(.115,.12,.17),"393f4b")
-			if mode==3:
-				block(weapon,Vector3(0,-.025,.06),Vector3(.255,.286,.39),"293f72")
-				block(weapon,Vector3(0,-.24,-.26),Vector3(.115,.42,.18),"59606c").rotation.x=-.24
+			var gun = (preload("res://gear/blaster-repeater.glb") if mode==3 else preload("res://gear/blaster.glb")).instantiate()
+			weapon.add_child(gun)
+			gun.scale = Vector3.ONE*.41
+			gun.position = Vector3(0,-.27,0)
+			gun.rotation.y = PI
+			var finish = StandardMaterial3D.new()
+			finish.albedo_texture = preload("res://gear/Textures/colormap.png")
+			finish.albedo_color = Color("849ab6")
+			finish.roughness = .54
+			finish.metallic = .16
+			for mesh in gun.find_children("*","MeshInstance3D",true,false):
+				mesh.material_override = finish
+				mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif mode==8:
-			block(weapon,Vector3.UP*.28,Vector3(.13,1.08,.13),"875336")
-			block(weapon,Vector3.DOWN*.43,Vector3(.09,.4,.09),"302828")
+			Props.bat(weapon)
 		elif mode==7:
-			for i in 4:
-				block(weapon,Vector3.ZERO,Vector3(.055,.4,.025),"98a2b3").rotation.z=i*PI/4
+			Props.star(weapon)
 		elif mode==6:
-			block(weapon,Vector3.ZERO,Vector3(.26,.26,.26),"eee6da")
+			Props.band(weapon,0,.26,.136,.136,"eee6da")
+			Props.band(weapon,.135,.015,.057,.057,"634d43")
 			for i in 2:
 				block(weapon,Vector3(0,0,.131),Vector3(.17,.05,.01),"ba2727").rotation.z=i*PI/2
 	var parent = camera if first else parts.Palm_R
 	if weapon.get_parent()!=parent: weapon.reparent(parent,false)
-	weapon.position = Vector3(.56,-.34+.018*sin(phase),-.94+kickback*2) if first else Vector3(0,-.13,.25)
-	weapon.rotation = Vector3(kickback*3,.16,0) if first else Vector3(0,PI,0)
+	weapon.position = Vector3(.46+.012*cos(phase),-.272+.012*sin(phase),-1.10+kickback*2) if first else Vector3(0,-.13,.25)
+	weapon.rotation = Vector3(kickback*3,.26,-.04) if first else Vector3(0,PI,0)
+	if not first and mode in [3,4]:
+		weapon.global_basis = Basis.from_euler(Vector3(pitch+kickback,yaw,0))
+		weapon.global_position = parts.Palm_R.global_position+weapon.global_basis*Vector3(0,.1,-.28)
 	var swing = maxf(0,1-abs(timer/duration-.58)*2.5)
 	if first and mode in [7,8]:
 		weapon.rotation.z = .2+swing*1.1
@@ -506,38 +567,31 @@ func shoot():
 	var mark = Node3D.new()
 	target.add_child(mark)
 	embedded.append(mark)
-	if embedded.size()>48: embedded.pop_front().queue_free()
+	if embedded.size()>16: embedded.pop_front().queue_free()
 	mark.global_position = result.position
 	mark.look_at(mark.global_position+axis,Vector3.RIGHT if abs(axis.y)>.96 else Vector3.UP)
 	block(mark,Vector3.ZERO,Vector3(.082,.082,.09),"481011")
 	if mode==3:
 		block(mark,Vector3(0,0,.19),Vector3(.026,.026,.44),"50505a")
 		block(mark,Vector3(0,0,.41),Vector3(.075,.075,.025),"c9ced6")
-	if mode==7:
-		for i in 4:
-			block(mark,Vector3.ZERO,Vector3(.05,.4,.03),"818995").rotation.z=i*PI/4
+	if mode==7: Props.star(mark)
 	hit(target)
 
 func update_bleeding(dt):
+	var old_confirmed = confirmed
 	confirmed = maxf(0,confirmed-dt)
 	drop_time -= dt
 	if npc.bleed>0 and npc.state!="Мёртв" and drop_time<=0:
 		drop_time = .34
 		var p = bodies.Pelvis.position
 		p.y = -.588
-		var spot = MeshInstance3D.new()
-		spot.mesh = CylinderMesh.new()
-		spot.mesh.radial_segments = 12
-		spot.mesh.height = .01
-		spot.material_override = StandardMaterial3D.new()
-		spot.material_override.albedo_color = Color("a00916")
-		rig.add_child(spot)
-		spot.position = p+Vector3(randf_range(-.34,.34),0,randf_range(-.34,.34))
-		spot.rotation.y = randf()*TAU
-		spot.scale = Vector3(randf_range(.15,.55),1,randf_range(.15,.42))*(1.9 if npc.prone else 1.0)
-		drops.append(spot)
-		if drops.size()>64: drops.pop_front().queue_free()
-	hud.queue_redraw()
+		var pos = p+Vector3(randf_range(-.34,.34),0,randf_range(-.34,.34))
+		var size = Vector3(randf_range(.15,.55),1,randf_range(.15,.42))*(1.9 if npc.prone else 1.0)
+		drops.append(Transform3D(Basis(Vector3.UP,randf()*TAU)*Basis.from_scale(size),pos))
+		if drops.size()>64: drops.pop_front()
+		for n in drops.size(): trail.multimesh.set_instance_transform(n,drops[n])
+		trail.multimesh.visible_instance_count = drops.size()
+	if old_confirmed>0 or npc.bleed>0: hud.queue_redraw()
 
 func draw_slot(p,i):
 	var ink = Color("eee9dd")
@@ -548,7 +602,10 @@ func draw_slot(p,i):
 				hud.draw_rect(Rect2(p+Vector2(-19+n*10,-13),Vector2(9,18)),ink)
 			hud.draw_rect(Rect2(p+Vector2(-17,5),Vector2(34,12)),ink)
 			if i==1: hud.draw_line(p+Vector2(-16,20),p+Vector2(16,20),Color.CORAL,5)
-		2: label_at(p,"⇉",38)
+		2:
+			for n in [-1,1]:
+				var c = p+Vector2(n*9,0)
+				hud.draw_polyline(PackedVector2Array([c+Vector2(-6,-13),c+Vector2(6,0),c+Vector2(-6,13)]),ink,5,true)
 		3,4:
 			hud.draw_rect(Rect2(p+Vector2(-23,-13),Vector2(46,14)),metal)
 			hud.draw_line(p+Vector2(-10,0),p+Vector2(-15,19),ink,10)
@@ -570,3 +627,14 @@ func draw_slot(p,i):
 		8:
 			hud.draw_line(p+Vector2(-18,20),p+Vector2(17,-19),Color("c49667"),7,true)
 			hud.draw_line(p,p+Vector2(17,-19),Color("c49667"),12,true)
+
+# Fingers keep a fixed pose during gameplay. Draw them with their palm.
+func bake_hand(palm):
+	var builder = SurfaceTool.new()
+	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat = palm.mesh.surface_get_material(0)
+	for piece in [palm]+palm.find_children("*","MeshInstance3D",true,false):
+		builder.append_from(piece.mesh,0,palm.global_transform.affine_inverse()*piece.global_transform)
+	for child in palm.get_children(): child.free()
+	palm.mesh = builder.commit()
+	palm.mesh.surface_set_material(0,mat)

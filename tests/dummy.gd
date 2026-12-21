@@ -54,4 +54,10 @@ func test():
 	await wait_for(150)
 	check(a.npc.prone and a.bodies.Head.position.y<1.1,"Prone after torso hit")
 	check(a.npc.blood<100 and a.drops.size()>0,"Blood trail")
+	for i in a.TOOLS.size():
+		a.timer = 0
+		a.pointer(5,a.slot(i),true)
+		check(a.mode==i,"Hotbar "+str(i))
+		a.update_weapon()
+		a.pointer(5,a.slot(i),false)
 	quit(1 if failed else 0)
