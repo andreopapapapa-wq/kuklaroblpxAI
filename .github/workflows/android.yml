@@ -40,6 +40,7 @@ jobs:
         working-directory: arena
         run: |
           godot --headless --import
+          godot --headless --fixed-fps 60 --quit-after 2000 --script "$GITHUB_WORKSPACE/tests/dummy.gd"
           godot --headless --export-release Android "$RUNNER_TEMP/unsigned.apk"
       - name: Sign test APK and verify ARM libraries
         run: |

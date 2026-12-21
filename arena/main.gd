@@ -2,6 +2,8 @@ extends Node3D
 
 const MASS = {"Pelvis": 9, "Chest": 15, "Head": 6, "UpperArm": 3, "Forearm": 2, "Palm": 1, "Thigh": 7, "Shin": 4, "Foot": 2}
 var bodies = {}
+var npc
+var status = Label.new()
 var marks = {}
 var camera = Camera3D.new()
 var rig = Node3D.new()
@@ -24,24 +26,7 @@ func _ready():
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 35
 	add_child(sun)
-	box(Vector3(0,-0.26,0),Vector3(70,.5,70),"89bba3",true)
-	box(Vector3(0,-.16,0),Vector3(17,.32,17),"344967",true)
-	for i in [-1,1]:
-		for j in [-1,1]:
-			box(Vector3(i*8,2,j*8),Vector3(.58,4,.58),"ff784f",true)
-		for y in [1,2.1,3.2]:
-			box(Vector3(i*8,y,0),Vector3(.1,.1,16),"b6fff1",true)
-			box(Vector3(0,y,i*8),Vector3(16,.1,.1),"b6fff1",true)
-		for x in [3,6,9,12]:
-			box(Vector3(i*x,0,-15),Vector3(2.94,x*.85,4),"657da0",false)
-		for z in [-11,-17,-23]:
-			box(Vector3(i*12,2,z),Vector3(.75,4,.75),"865c42",false)
-			box(Vector3(i*12,5,z),Vector3(3.7,3.5,3.7),"3b9875",false)
-	for radius in [3.6,3.78]:
-		for i in 64:
-			var a = TAU*i/64
-			var line = box(Vector3(sin(a)*radius,.006,cos(a)*radius),Vector3(.39,.01,.065),"75e6d0",false)
-			line.rotation.y = a
+	preload("res://terrain.gd").build(self)
 	add_child(rig)
 	setup_player()
 	reset()
@@ -80,6 +65,9 @@ func reset():
 		marks[key].hide()
 	assemble(model.get_node("Pelvis"),null)
 	model.free()
+	npc = preload("res://dummy.gd").new()
+	npc.setup(bodies)
+	hud.queue_redraw()
 	player.position = Vector3(0,.05,5.6)
 	player.velocity = Vector3.ZERO
 	yaw = 0
@@ -136,6 +124,7 @@ func hit(body):
 	else:
 		marks.Impact.show()
 	var force = Vector3.FORWARD.rotated(Vector3.UP,yaw)
+	npc.strike(body,mode,force)
 	body.apply_central_impulse((force * [28,42,55][mode] + Vector3.UP * [9,15,7][mode]) * minf(1,body.mass/4))
 	kickback = .065
 	audio.punch.play()
@@ -215,6 +204,10 @@ func setup_player():
 	layer.add_child(hud)
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.draw.connect(draw_controls)
+	hud.add_child(status)
+	status.position = Vector2(30,65)
+	status.add_theme_constant_override("outline_size",5)
+	status.add_theme_font_size_override("font_size",22)
 	hud.add_child(count)
 	count.position = Vector2(30,26)
 	count.add_theme_font_size_override("font_size",24)
@@ -223,7 +216,7 @@ func setup_player():
 func centers():
 	var s = hud.size
 	return [Vector2(156,s.y-156),s-Vector2(155,146),s-Vector2(79,288),
-		Vector2(s.x-90,54),Vector2(s.x-254,54),Vector2(s.x-418,54)]
+		Vector2(s.x-90,54),Vector2(s.x-254,54),Vector2(s.x-418,54),Vector2(s.x-582,54)]
 
 func label_at(p,text,size):
 	hud.draw_string(ThemeDB.fallback_font,p+Vector2(-74,size*.34),text,HORIZONTAL_ALIGNMENT_CENTER,148,size,Color.WHITE)
@@ -235,13 +228,13 @@ func draw_controls():
 	hud.draw_circle(c[0],100,dark)
 	hud.draw_arc(c[0],93,0,TAU,64,Color("ffffff55"),2,true)
 	hud.draw_circle(c[0]+stick*61,35,mint)
-	for i in range(1,6):
-		var r = [0,80,54,0,0,0][i]
+	for i in range(1,7):
+		var r = [0,80,54,0,0,0,0][i]
 		if r:
 			hud.draw_circle(c[i],r,Color("d65039") if i==1 else dark)
 		else:
 			panel(c[i],Vector2(150,56),dark,false)
-		label_at(c[i],["","УДАР","Прыжок","Вид  "+("1" if first else "3"),"Заново","Время ×1" if Engine.time_scale==1 else "Время ×¼"][i],21)
+		label_at(c[i],["","УДАР","Прыжок","Вид  "+("1" if first else "3"),"Заново","Время ×1" if Engine.time_scale==1 else "Время ×¼","Скан ВКЛ" if npc.scan.active else "Рентген"][i],21)
 	for i in 3:
 		var p = slot(i)
 		panel(p,Vector2(130,75),dark,i==mode)
@@ -280,7 +273,7 @@ func pointer(id,p,pressed):
 			if timer<=0: mode=i
 			return
 	var c = centers()
-	for i in 6:
+	for i in 7:
 		var d = p-c[i]
 		if (i<3 and d.length() <= [122,85,58][i]) or (i>=3 and abs(d.x)<76 and abs(d.y)<30):
 			match i:
@@ -291,6 +284,7 @@ func pointer(id,p,pressed):
 				2: jump = true
 				3: switch_view()
 				4: reset()
+				6: toggle_scan()
 				5: Engine.time_scale = .25 if Engine.time_scale==1 else 1.0
 			return
 	look_id = id
@@ -312,6 +306,7 @@ func _input(e):
 			KEY_SPACE: jump=true
 			KEY_F: attack()
 			KEY_V: switch_view()
+			KEY_X: toggle_scan()
 			KEY_R: reset()
 			KEY_1,KEY_2,KEY_3:
 				if timer<=0: mode=e.keycode-KEY_1
@@ -332,7 +327,7 @@ func contact():
 		var diff = body.position-origin
 		var distance = diff.length()
 		var alignment = forward.dot(diff.normalized())
-		if distance > [3.15,3.55,3.3][mode] or alignment<.62: continue
+		if distance > ([3.15,3.55,3.3][mode]+maxf(0,-forward.y)*2.1) or alignment<.62: continue
 		var score = alignment-distance*.055
 		if score>best:
 			best = score
@@ -340,7 +335,14 @@ func contact():
 	if target: hit(target)
 	else: count.text = "ИМПУЛЬС   /   Промах"
 
+func toggle_scan():
+	npc.scan.active = not npc.scan.active
+	npc.scan.refresh(npc.damage)
+	hud.queue_redraw()
+
 func _physics_process(dt):
+	npc.tick(dt,player.position)
+	status.text = npc.state + ("   •   Жёлтый — урон, красный — перелом" if npc.scan.active else "")
 	var keys = Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	var axis = (stick+keys).limit_length()
 	var wish = Basis(Vector3.UP,yaw)*Vector3(axis.x,0,axis.y)
@@ -354,7 +356,7 @@ func _physics_process(dt):
 	player.velocity = velocity
 	player.move_and_slide()
 	for axis_name in ["x","z"]:
-		player.position[axis_name] = clampf(player.position[axis_name],-6.95,6.95)
+		player.position[axis_name] = clampf(player.position[axis_name],-48,48)
 	var angle = yaw+PI
 	if not first and timer<=0 and wish.length()>.1:
 		angle = atan2(wish.x,wish.z)
