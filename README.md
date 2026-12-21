@@ -2,7 +2,9 @@
 
 Прототип физической песочницы для Android. Откройте `arena/project.godot` в Godot 4.7.2 и нажмите F5. Коснитесь части тела для удара или используйте кнопки «Удар», «Замедлить» и «Заново».
 
-[Скачать тестовый APK для ARM 32 и 64 бит](https://github.com/andreopapapapa-wq/kuklaroblpxAI/releases/download/v0.1.0/Impulse.apk)
+[Скачать тестовый APK для ARM 32 и 64 бит](https://github.com/andreopapapapa-wq/kuklaroblpxAI/releases)
+
+При каждой отправке в main GitHub Actions собирает Impulse.apk. Для ручного запуска выберите Actions → Android APK → Run workflow. Тестовый ключ меняется при каждой сборке, поэтому для установки может понадобиться удалить предыдущую версию вместе с её данными.
 
 Для собственной сборки установите шаблоны экспорта Godot и Android SDK. В профиле Android включите подпись своим ключом. На физическом устройстве сборка пока не проверялась.
 
