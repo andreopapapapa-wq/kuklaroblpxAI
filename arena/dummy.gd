@@ -4,6 +4,11 @@ var bodies
 var rest = {}
 var damage = {}
 var total = 0
+var blood = 100.0
+var bleed = 0.0
+var panic = 0.0
+var prone = false
+var escape = Vector3.FORWARD
 var state = "В сознании"
 var down = 0.0
 var stumble = 0.0
@@ -28,21 +33,28 @@ func setup(parts):
 func strike(body,mode,dir):
 	if state=="Мёртв": return
 	var key = bodies.find_key(body)
-	var power = [21,42,16][mode]
+	var power = [21,42,16,24,44,32,0,20,36][mode]
+	if mode in [3,4,7]:
+		panic = 6.0
+		escape = dir
+		bleed = minf(4.0,bleed+1.15)
+		blood = maxf(0,blood-2)
+		if key=="Chest" and (total>=24 or mode==4):
+			prone = true
 	var old = damage[key]
 	damage[key] += power
 	total += power
 	scan.refresh(damage)
 	var leg = is_leg(key)
-	balance += [24,56,105][mode]*(1.5 if leg else 1.0)
+	balance += [24,56,105,23,52,84,0,20,72][mode]*(1.5 if leg else 1.0)
 	stumble = .72
-	step = dir*[1.8,3.8,5.6][mode]
+	step = dir*[1.8,3.8,5.6,2.1,3.3,4.2,0,1.3,3.5][mode]
 	if total>=240 or damage.Head>=135 or damage.Chest>=160:
 		state = "Мёртв"
 	elif state=="Нокаут" or (key=="Head" and (power>=40 or damage.Head>=60)):
 		state = "Нокаут"
 		down = 5
-	elif balance>=90 or (old<60 and damage[key]>=60):
+	elif prone or balance>=90 or (old<60 and damage[key]>=60):
 		state = "Падение"
 		down = 1.65
 	else:
@@ -53,6 +65,15 @@ func is_leg(key):
 
 func tick(dt,player):
 	if state=="Мёртв": return
+	blood = maxf(0,blood-bleed*dt)
+	bleed = maxf(0,bleed-.29*dt)
+	panic = maxf(0,panic-dt)
+	if blood<=0:
+		state = "Мёртв"
+		return
+	if blood<25 and state!="Нокаут":
+		state = "Нокаут"
+		down = 5
 	balance = maxf(0,balance-32*dt)
 	if down>0:
 		down -= dt
@@ -66,10 +87,12 @@ func tick(dt,player):
 		if is_leg(k) and damage[k]>worst:
 			worst = damage[k]
 			side = k.right(1)
-	var crawl = worst>=60 or total>=165
+	var crawl = prone or worst>=60 or total>=165 or blood<42
 	var to_player = (player-anchor).slide(Vector3.UP)
 	var distance = to_player.length()
 	var direction = to_player.normalized()
+	if panic>0 or prone:
+		direction = -direction if distance>.4 else escape
 	if distance>.2:
 		facing = lerp_angle(facing,atan2(direction.x,direction.z),minf(1,dt*4))
 	var speed = 0.0
@@ -80,10 +103,16 @@ func tick(dt,player):
 		state = "Спотыкается"
 	else:
 		state = "Ползёт" if crawl else ("Хромает" if worst>0 else "В сознании")
-		if distance>4:
+		if panic>0 and not crawl:
+			speed = 3.8 if worst else 5.2
+			anchor += direction*dt*speed
+		elif prone:
+			speed = .0
+		elif distance>4:
 			speed = .7 if crawl else (1.15 if worst else 2.15)
 			anchor += direction*dt*minf(speed,distance-4)
-	anchor = anchor.clamp(Vector3(-5.9,0,-5.9),Vector3(5.9,0,5.9))
+	anchor = anchor.clamp(Vector3(-44,-.6,-44),Vector3(-11,-.6,44))
+	if prone and stumble<=0: state = "На земле"
 	var gait = minf(1,speed)
 	phase += dt*(5 if crawl else 7)*gait
 	var rotation = Basis(Vector3.UP,facing)
@@ -102,7 +131,7 @@ func tick(dt,player):
 		if limb or k.contains("_"):
 			angle = wave*(-.34 if limb else .42)
 			var joint = 0.0 if limb else 1.47
-			if crawl and not limb: angle = -.76+.52*wave
+			if crawl and not limb: angle = -.76+.52*wave if not prone else -.23
 			if damage[k]>=60: angle *= .12
 			offset = (offset-Vector3.UP*joint).rotated(Vector3.RIGHT,angle)+Vector3.UP*joint
 			if limb: offset.y += .14*maxf(0,wave)

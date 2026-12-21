@@ -40,4 +40,18 @@ func test():
 		a.hit(a.bodies.Head)
 	await wait_for(350)
 	check(a.npc.state=="Мёртв" and a.bodies.Head.position.y<2,"Permanent collapse")
+	a.reset()
+	a.mode = 3
+	await wait_for(40)
+	for key in ["Thigh_L","Chest"]:
+		var aim = (a.bodies[key].position-a.camera.position).normalized()
+		a.pitch = asin(aim.y)
+		a.yaw = atan2(-aim.x,-aim.z)
+		await wait_for(3)
+		a.attack()
+		await wait_for(50)
+		check(a.npc.damage[key]>0,"Aimed shot "+key)
+	await wait_for(150)
+	check(a.npc.prone and a.bodies.Head.position.y<1.1,"Prone after torso hit")
+	check(a.npc.blood<100 and a.drops.size()>0,"Blood trail")
 	quit(1 if failed else 0)
